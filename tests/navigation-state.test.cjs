@@ -335,20 +335,38 @@ test('errors from a stopped watch cannot interrupt a pending or newer journey', 
   assert.equal(nav.calls.messages.length, messages + 1, 'only the new navigation heading notice is added');
 });
 
-test('unavailable and timed-out active GPS watches remain transient without permission-denial instructions', async () => {
-  for (const code of [2, 3]) {
+test('unavailable and timed-out GPS watches pause guidance until a usable fix returns', async () => {
+  for (const errorCode of [2, 3]) {
     const nav = navigation();
+    Object.assign(nav.context, {
+      resolveTravelHeading() {},
+      remainingJourney: () => ({distance: 1000, mins: 5}),
+      activeManeuver: () => ({maneuver: {instruction: 'Continue on the Redway', icon: 'straight', at: 100}}),
+      formatTurnDistance: () => '100 m',
+      announceManeuver() {},
+      hasArrived: () => false
+    });
+    nav.state.route.networkDist = 1000;
+    vm.runInContext(code('  function updateNavigation(', '  async function rerouteFromPosition('), nav.context);
     const pending = nav.context.startNavigation();
     nav.finish();
     await pending;
-    nav.calls.watchers[0].error({code});
+    const watch = nav.calls.watchers[0];
+    watch.error({code: errorCode});
     assert.equal(nav.state.navigating, true);
     assert.equal(nav.state.stage, 'navigation');
     assert.equal(nav.state.watchId, 1);
     assert.deepEqual(nav.calls.cleared, []);
     assert.deepEqual(nav.calls.speechClears, []);
     assert.equal(nav.calls.location, 1);
-    assert.equal(nav.calls.messages.at(-1), 'GPS signal unavailable');
+    assert.match(nav.calls.messages.at(-1), /GPS signal unavailable.*Stop somewhere safe/);
     assert.doesNotMatch(nav.calls.messages.at(-1), /permission|access is off|settings/);
+    assert.equal(nav.context.el('turnDistance').textContent, 'Guidance paused');
+    assert.equal(nav.context.el('turnText').textContent, 'GPS signal unavailable');
+    assert.match(nav.context.el('nextTurnText').textContent, /Guidance resumes when GPS returns/);
+    watch.success({coords: {latitude: 52.04, longitude: -.75, accuracy: 5}});
+    assert.equal(nav.context.el('turnDistance').textContent, '100 m');
+    assert.equal(nav.context.el('turnText').textContent, 'Continue on the Redway');
+    assert.equal(nav.state.watchId, 1);
   }
 });

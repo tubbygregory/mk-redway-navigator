@@ -317,7 +317,8 @@ def review_local_offline(browser, label):
         # fetch/cache result. No application implementation is changed.
         try:
             connection = socket.create_connection(("127.0.0.1", server.server_port), timeout=1)
-        except ConnectionRefusedError:
+        except (ConnectionRefusedError, TimeoutError):
+            # A closed loopback port can time out on Windows.
             return
         connection.close()
         raise AssertionError("WebKit offline origin still accepts network connections")

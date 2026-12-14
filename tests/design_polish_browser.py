@@ -169,10 +169,29 @@ def expand_route(page):
     expect(page.locator("#routeSheetHandle")).to_have_attribute("aria-expanded", "true")
 
 
+def controls_fit(page, selector):
+    group = page.locator(selector)
+    expect(group).to_be_visible()
+    assert group.evaluate("el => el.scrollWidth <= el.clientWidth + 1"), selector + " scrolls sideways"
+
+
+def route_option_text_position(option):
+    return option.evaluate("""el => {
+        const {left, top} = el.getBoundingClientRect();
+        return [...el.children].map(child => {
+            const rect = child.getBoundingClientRect();
+            return [rect.left - left, rect.top - top];
+        });
+    }""")
+
+
 def review_viewport(browser, url, width, height, theme):
     context, page, errors, searches = new_page(browser, url, width, height, theme, saved_fixture())
     tag = f"{width}x{height}-{theme}"
     try:
+        expect(page.locator(".quick-favourite")).to_have_count(3)
+        controls_fit(page, "#quickPlaces")
+        hit(page, "#quickPlaces .quick-favourite:last-child")
         page.locator("#savedPlacesBtn").click()
         expect(page.locator(".saved-favourite-row")).to_have_count(10)
         hit(page, "#closeSaved")
@@ -181,6 +200,7 @@ def review_viewport(browser, url, width, height, theme):
         page.locator("#closeSaved").click()
         page.locator("#exploreRoutesBtn").click()
         expect(page.locator(".cultural-route-card")).to_have_count(5)
+        controls_fit(page, ".explore-filters")
         hit(page, "#closeExplore")
         explore_credit = attribution(page)
         card = page.locator(".route-blue")
@@ -205,6 +225,7 @@ def review_viewport(browser, url, width, height, theme):
         expect(page.locator("#routeApproachSummary")).to_contain_text(re.compile(r"approach|mapped", re.I))
         hit(page, action)
         expand_route(page)
+        controls_fit(page, ".mode-row")
         hit(page, action)
         details = page.locator("#routeDetails")
         scrollable = details.evaluate("el => el.scrollHeight > el.clientHeight")
@@ -215,7 +236,11 @@ def review_viewport(browser, url, width, height, theme):
             page.wait_for_function("() => document.querySelector('#routeDetails').scrollTop > 0")
             hit(page, action)
         for index in range(page.locator(".route-option").count()):
-            page.locator(".route-option").nth(index).click()
+            option = page.locator(".route-option").nth(index)
+            text_position = route_option_text_position(option)
+            option.click()
+            expect(option).to_have_attribute("aria-pressed", "true")
+            assert route_option_text_position(option) == text_position, "Selecting a route moved its text"
             expect(page.locator(action)).to_be_enabled()
             hit(page, action)
         screenshot(page, tag + "-route-details")
