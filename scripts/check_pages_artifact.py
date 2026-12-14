@@ -6,7 +6,7 @@ import tarfile
 import hashlib
 
 root = Path(__file__).resolve().parents[1] / "dist"
-expected = {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()
+expected = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()
             and not any(part.startswith(".") for part in p.relative_to(root).parts)}
 with tarfile.open(sys.argv[1]) as archive:
     members = archive.getmembers()

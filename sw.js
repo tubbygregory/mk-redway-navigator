@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'mk-redway-shell-v49';
+const SHELL_CACHE = 'mk-redway-shell-v50';
 const OFFLINE_CACHE = 'mk-redway-offline-v1';
 const SHELL = [
   './',
@@ -35,15 +35,15 @@ const SHELL = [
   './vendor/images/marker-icon-2x.png',
   './vendor/images/marker-shadow.png',
   './manifest.webmanifest',
-  './icons/app-logo.svg?v=0.14.19',
-  './icons/icon-maskable-512.png?v=0.14.19',
-  './icons/favicon.ico?v=0.14.19',
-  './icons/favicon-16.png?v=0.14.19',
-  './icons/favicon-32.png?v=0.14.19',
-  './icons/icon-192.png?v=0.14.19',
-  './icons/icon-512.png?v=0.14.19',
-  './icons/apple-touch-icon.png?v=0.14.19',
-  './icons/iphone16-splash.png?v=0.14.19'
+  './icons/app-logo.svg?v=0.14.20',
+  './icons/icon-maskable-512.png?v=0.14.20',
+  './icons/favicon.ico?v=0.14.20',
+  './icons/favicon-16.png?v=0.14.20',
+  './icons/favicon-32.png?v=0.14.20',
+  './icons/icon-192.png?v=0.14.20',
+  './icons/icon-512.png?v=0.14.20',
+  './icons/apple-touch-icon.png?v=0.14.20',
+  './icons/iphone16-splash.png?v=0.14.20'
 ];
 
 

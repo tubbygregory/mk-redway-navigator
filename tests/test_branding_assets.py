@@ -1,5 +1,6 @@
 import base64
 import hashlib
+from html.parser import HTMLParser
 import json
 import struct
 import unittest
@@ -15,10 +16,36 @@ def png_header(path):
     width, height = struct.unpack(">II", data[16:24])
     return width, height, data[25]
 
+class LinkPreviewMetadata(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.meta = {}
+        self.canonical = None
+        self.title = ""
+        self.in_title = False
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == "title":
+            self.in_title = True
+        elif tag == "meta" and (key := values.get("property") or values.get("name")):
+            self.meta[key] = values.get("content")
+        elif tag == "link" and values.get("rel") == "canonical":
+            self.canonical = values.get("href")
+
+    def handle_endtag(self, tag):
+        if tag == "title":
+            self.in_title = False
+
+    def handle_data(self, data):
+        if self.in_title:
+            self.title += data
+
+
 class BrandingAssetsTests(unittest.TestCase):
     def test_manifest_and_export_sizes(self):
         version = (ROOT / "VERSION").read_text().strip()
-        self.assertEqual(version, "0.14.19")
+        self.assertEqual(version, "0.14.20")
         manifest = json.loads((ROOT / "manifest.webmanifest").read_text())
         expected = {
             "icons/icon-192.png": (192, 192),
@@ -46,7 +73,7 @@ class BrandingAssetsTests(unittest.TestCase):
         self.assertIn(f"app-logo.svg?v={version}", html)
         self.assertIn(f"app-logo.svg?v={version}", sw)
         self.assertIn("MK Redway</strong>", html)
-        self.assertIn("mk-redway-shell-v49", sw)
+        self.assertIn("mk-redway-shell-v50", sw)
 
         svg = ET.parse(ROOT / "icons/app-logo.svg").getroot()
         ns = {"svg": "http://www.w3.org/2000/svg"}
@@ -72,6 +99,33 @@ class BrandingAssetsTests(unittest.TestCase):
         self.assertIsNotNone(tile)
         self.assertEqual(tile.attrib, {"id": "tile", "x": "4", "y": "4", "width": "504",
                                        "height": "504", "rx": "108", "fill": "#fafafa"})
+
+    def test_public_pages_have_consistent_social_previews(self):
+        asset = "icons/social-preview.png"
+        site_url = "https://mkredway.co.uk/"
+        width, height, _ = png_header(ROOT / asset)
+        self.assertEqual((width, height), (1200, 630))
+
+        for name, kind in (("index.html", "website"), ("redway-guide.html", "article"),
+                           ("cultural-route-guide.html", "article")):
+            with self.subTest(page=name):
+                page = LinkPreviewMetadata()
+                page.feed((ROOT / name).read_text(encoding="utf-8"))
+                url = site_url if name == "index.html" else site_url + name
+                self.assertEqual(page.canonical, url)
+                self.assertEqual(page.meta["og:url"], url)
+                self.assertEqual(page.meta["og:type"], kind)
+                self.assertTrue(page.title and page.meta["description"] and page.meta["og:image:alt"])
+                self.assertEqual(page.meta["twitter:card"], "summary_large_image")
+                for prefix in ("og", "twitter"):
+                    self.assertEqual(page.meta[f"{prefix}:title"], page.title)
+                    self.assertEqual(page.meta[f"{prefix}:description"], page.meta["description"])
+                    self.assertEqual(page.meta[f"{prefix}:image"], site_url + asset)
+                self.assertEqual(page.meta["twitter:image:alt"], page.meta["og:image:alt"])
+                self.assertEqual(page.meta["og:image:type"], "image/png")
+                self.assertEqual(page.meta["og:image:width"], str(width))
+                self.assertEqual(page.meta["og:image:height"], str(height))
+
 
 if __name__ == "__main__":
     unittest.main()

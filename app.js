@@ -858,12 +858,6 @@
     }
     quick.hidden = !home && !work && !state.saved.favourites.length;
     el('quickPlacesShell').hidden = quick.hidden;
-    if (!quick.dataset.scrollCueReady) {
-      quick.addEventListener('scroll', updateQuickPlacesOverflow, {passive: true});
-      window.addEventListener('resize', updateQuickPlacesOverflow, {passive: true});
-      quick.dataset.scrollCueReady = 'true';
-    }
-    requestAnimationFrame(updateQuickPlacesOverflow);
     const list = el('favouritesList');
     if (!list) return;
     list.innerHTML = '';
@@ -907,12 +901,6 @@
       row.append(open, actions);
       list.appendChild(row);
     }
-  }
-
-  function updateQuickPlacesOverflow() {
-    const quick = el('quickPlaces');
-    const maxScroll = quick.scrollWidth - quick.clientWidth;
-    el('quickPlacesShell').dataset.canScroll = String(!quick.hidden && maxScroll > 2 && quick.scrollLeft < maxScroll - 2);
   }
 
   function beginSavedSearch(kind) {
@@ -2436,8 +2424,9 @@
     }
     const add = (lines, cls) => {
       if (!lines.length) return;
-      if (cls !== 'shared') L.polyline(lines, { className: `${cls}-casing`, interactive: false }).addTo(redwayLayer);
-      L.polyline(lines, { className: `${cls}-line`, interactive: false }).addTo(redwayLayer);
+      const options = { pane: 'redwayNetwork', interactive: false };
+      if (cls !== 'shared') L.polyline(lines, { ...options, className: `${cls}-casing` }).addTo(redwayLayer);
+      L.polyline(lines, { ...options, className: `${cls}-line` }).addTo(redwayLayer);
     };
     add(groups.shared, 'shared');
     add(groups.redway, 'redway');
@@ -2458,6 +2447,8 @@
   async function loadRedways() {
     const parsed = await ensureRoutingNetwork();
     if (!parsed) return;
+    // Keep the context lines in the overlay pane's rotating parent, below the route.
+    map.createPane('redwayNetwork', map.getPane('overlayPane').parentElement).style.zIndex = '395';
     drawRedwaysFromParsed(parsed);
     const warm = () => {
       try { getGraph(parsed, 'cycle', 'maximum'); } catch (err) { console.warn('Graph warm-up failed', err); }
@@ -2942,10 +2933,11 @@
     } catch (err) {
       console.error(err);
       if (revision === state.routeRevision) {
-        setRouteStatus(routeErrorMessage(err), 'warn');
+        const reason = routeErrorMessage(err);
+        setRouteStatus(state.navigating ? `Navigation stopped. ${reason}` : reason, 'warn');
         setRouteSheetCollapsed(false);
         el('retryRouteBtn').hidden = false;
-        toast('Could not calculate route');
+        toast(state.navigating ? 'Could not find a new route. Stop somewhere safe, then tap Retry route.' : 'Could not calculate route');
       }
     } finally {
       state.routing = false;
@@ -3900,8 +3892,10 @@
 
     if (!Number.isFinite(position.coords.accuracy) || position.coords.accuracy > 100 || position.coords.accuracy < 0) {
       state.offRouteCount = 0;
+      el('turnIcon').textContent = '';
+      el('turnDistance').textContent = 'Guidance paused';
       el('turnText').textContent = 'Waiting for an accurate location';
-      el('nextTurnText').textContent = 'Guidance will resume when the GPS signal improves.';
+      el('nextTurnText').textContent = 'Stop somewhere safe. Guidance resumes when GPS improves.';
       return;
     }
     if (state.culturalRoute?.phase === 'track' && state.culturalRoute.startingTrack && position.coords.accuracy <= 35 &&
@@ -4012,17 +4006,22 @@
     if (state.culturalRoute?.phase === 'joining') {
       const cultural = state.culturalRoute, session = navigationStartRevision;
       const current = () => state.navigating && session === navigationStartRevision && state.culturalRoute === cultural;
-      toast('Rerouting to Cultural Route start / join…');
+      toast('Off route. Stop somewhere safe while we find a new way to join the Cultural Route.', 5000);
       cultural.originLabel = 'Your location';
       const ready = await prepareCulturalJoin(latlng, {fit: false, chooseJoin: false, isCurrent: current});
       if (!current()) return;
       if (ready) {
         resetNavigationProgress();
         speak(state.route.initialInstruction, {priority: 3});
-      } else stopNavigation({keepRoute: true});
+      } else {
+        setRouteStatus(`Navigation stopped. ${el('routeStatus').textContent}`, 'warn');
+        stopNavigation({keepRoute: true});
+      }
       return;
     }
-    toast('Rerouting…'); speak('Rerouting.', { priority: 4, dedupeMs: 5000 });
+    const message = 'Off route. Stop somewhere safe while we find a new route.';
+    toast(message, 5000);
+    speak(message, { priority: 4, dedupeMs: 5000 });
     state.start = latlng; state.startLabel = 'Your location';
     invalidateRoute();
     const session = navigationStartRevision;
@@ -4052,9 +4051,15 @@
     const plannedRoute = state.route;
     navigationStartPending = true;
     try {
-      const current = await acquireCurrentLocation().catch(() => null);
+      let locationError;
+      const current = await acquireCurrentLocation().catch(error => { locationError = error; return null; });
       if (requestRevision !== navigationStartRevision || routeRevision !== state.routeRevision || plannedRoute !== state.route || state.stage !== 'planner') return;
-      if (!current) { toast('Allow location access to start navigation'); return; }
+      if (!current) {
+        toast(locationError?.code === 1
+          ? 'Enable location in your browser or device settings, then tap Start.'
+          : 'GPS signal unavailable. Wait for a clearer signal, then tap Start again.', 5000);
+        return;
+      }
       if (!Number.isFinite(current.accuracy) || current.accuracy > 100 || current.accuracy < 0) {
         toast('Waiting for an accurate location — try Start again when the GPS signal improves', 5000);
         return;
@@ -4148,7 +4153,14 @@
             stopNavigation({keepRoute: true});
             state.navigationLocationDenied = true;
             setRouteStatus('Location access is off. Enable location in your browser or device settings, then tap Start to resume.', 'warn');
-          } else toast('GPS signal unavailable');
+          } else {
+            state.offRouteCount = 0;
+            el('turnIcon').textContent = '';
+            el('turnDistance').textContent = 'Guidance paused';
+            el('turnText').textContent = 'GPS signal unavailable';
+            el('nextTurnText').textContent = 'Stop somewhere safe. Guidance resumes when GPS returns.';
+            toast('GPS signal unavailable. Stop somewhere safe and wait for it to return.', 5000);
+          }
         },
         { enableHighAccuracy: true, maximumAge: 1500, timeout: 15000 }
       );
@@ -4598,7 +4610,7 @@
   });
 
   // Service worker + initial state ------------------------------------------
-  el('app').dataset.appVersion = '0.14.19';
+  el('app').dataset.appVersion = '0.14.20';
   if ('serviceWorker' in navigator) {
     const updateArea = document.createElement('div');
     updateArea.className = 'setting-block';

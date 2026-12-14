@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.20
+
+- Polish route controls, saved-place shortcuts and guide layouts for narrow screens and keyboard use.
+- Add rich link previews for the map and both Redway guides.
+- Make interrupted GPS guidance and failed reroutes easier to recognise and act on.
+
 ## 0.14.19
 
 - Remove Google advertising from the navigation app and publish guides to planning Redway journeys and choosing a Cultural Route.

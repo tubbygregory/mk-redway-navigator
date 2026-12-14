@@ -109,8 +109,8 @@ def main():
     allowed = set(RUNTIME) | {"data/network.json", "data/places.json", "data/mk-basemap.pmtiles", "data/data-meta.json"}
     allowed.update(item["path"] for item in dependencies)
     allowed.update("cultural-routes/" + name for name in cultural_files)
-    allowed.update(str(path.relative_to(ROOT)) for path in (ROOT / "icons").glob("*") if path.is_file())
-    actual = {str(path.relative_to(DIST)) for path in DIST.rglob("*") if path.is_file()}
+    allowed.update(path.relative_to(ROOT).as_posix() for path in (ROOT / "icons").glob("*") if path.is_file())
+    actual = {path.relative_to(DIST).as_posix() for path in DIST.rglob("*") if path.is_file()}
     if actual != allowed:
         raise ValueError(f"Unexpected Pages files: {actual ^ allowed}")
     print("Pages runtime artifact: " + ", ".join(sorted(actual)))
